@@ -1,0 +1,172 @@
+<?php
+/**
+ * New Post Email Notification
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+/**
+ * Send email notification when a new post is published
+ */
+function ewla_send_new_post_notification( $new_status, $old_status, $post ) {
+    // Only trigger for posts (not pages or custom post types)
+    if ( $post->post_type !== 'post' ) {
+        return;
+    }
+    
+    // Only send when transitioning to 'publish' status
+    // And make sure it's not already published (to avoid sending on updates)
+    if ( $new_status !== 'publish' || $old_status === 'publish' ) {
+        return;
+    }
+    
+    // Get whitelisted emails
+    $whitelist = ewla_get_whitelist();
+    
+    if ( empty( $whitelist ) ) {
+        return;
+    }
+    
+    // Get post details
+    $post_title = get_the_title( $post->ID );
+    $post_url = get_permalink( $post->ID );
+    $post_excerpt = get_the_excerpt( $post->ID );
+    if ( empty( $post_excerpt ) ) {
+        $post_excerpt = wp_trim_words( strip_tags( $post->post_content ), 30, '...' );
+    }
+    $post_author = get_the_author_meta( 'display_name', $post->post_author );
+    $site_name = get_bloginfo( 'name' );
+    $site_url = home_url();
+    
+    // Email subject
+    $subject = sprintf( '[%s] Nouvel article : %s', $site_name, $post_title );
+    
+    // Email content (HTML) - Monobase theme style
+    $message = '
+    <!DOCTYPE html>
+    <html lang="fr">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                padding: 0;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+                background-color: #f8f8f8;
+                color: #353535;
+                line-height: 1.6;
+                font-size: 1rem;
+            }
+            .email-wrapper {
+                max-width: 42rem;
+                margin: 0 auto;
+                background-color: #ffffff;
+            }
+            .email-header {
+                padding: 2rem;
+                background-color: #ffffff;
+                border-bottom: 0.0625rem solid #ddd;
+            }
+            .site-name {
+                font-size: 1rem;
+                font-weight: 600;
+                color: #353535;
+                text-decoration: none;
+                letter-spacing: 0.025em;
+            }
+            .email-content {
+                padding: 2rem;
+                background-color: #ffffff;
+            }
+            .post-title {
+                font-size: 1.5rem;
+                font-weight: 700;
+                line-height: 1.3;
+                margin-bottom: 1rem;
+                color: #353535;
+            }
+            .post-meta {
+                font-size: 0.875rem;
+                color: #717171;
+                margin-bottom: 1.5rem;
+            }
+            .post-excerpt {
+                font-size: 1rem;
+                line-height: 1.6;
+                color: #474747;
+                margin-bottom: 2rem;
+            }
+            .button {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.5rem;
+                padding: 0.75rem 1.5rem;
+                background-color: #717171;
+                color: #ffffff;
+                text-decoration: none;
+                font-size: 0.875rem;
+                font-weight: 600;
+                border-radius: 0.25rem;
+            }
+            .email-footer {
+                padding: 2rem;
+                background-color: #fafafa;
+                border-top: 0.0625rem solid #ddd;
+                text-align: center;
+            }
+            .footer-link {
+                color: #717171;
+                text-decoration: none;
+                font-size: 0.875rem;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="email-wrapper">
+            <div class="email-header">
+                <a href="' . esc_url( $site_url ) . '" class="site-name">' . esc_html( $site_name ) . '</a>
+            </div>
+            
+            <div class="email-content">
+                <h1 class="post-title">' . esc_html( $post_title ) . '</h1>
+                
+                <p class="post-meta">Par ' . esc_html( $post_author ) . '</p>
+                
+                <p class="post-excerpt">' . esc_html( $post_excerpt ) . '</p>
+                
+                <a href="' . esc_url( $post_url ) . '" class="button">
+                    <span>Lire l\'article</span>
+                    <span>→</span>
+                </a>
+            </div>
+            
+            <div class="email-footer">
+                <a href="' . esc_url( $site_url ) . '" class="footer-link">' . esc_html( $site_name ) . '</a>
+            </div>
+        </div>
+    </body>
+    </html>
+    ';
+    
+    // Set email content type to HTML
+    add_filter( 'wp_mail_content_type', function() { return 'text/html'; } );
+    
+    // Send email to all whitelisted users
+    foreach ( $whitelist as $email ) {
+        wp_mail( $email, $subject, $message );
+    }
+    
+    // Reset content type
+    remove_filter( 'wp_mail_content_type', function() { return 'text/html'; } );
+}
+
+// Hook into post status transition
+add_action( 'transition_post_status', 'ewla_send_new_post_notification', 10, 3 );
